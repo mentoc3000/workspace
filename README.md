@@ -12,6 +12,12 @@ bash setup_mac.sh
 
 The script uses Homebrew to install uv, pnpm, Starship, Zsh plugins, and the desktop apps listed in the script. It also enables Dock scroll-to-open and sets Finder to show hidden files, use list view, and search the current folder. Open a new Zsh shell when it finishes.
 
+For a remote Mac or VM, use CLI-only setup. It installs the developer tools and configures Zsh and Starship while skipping desktop apps, fonts, and Dock and Finder settings.
+
+```bash
+bash setup_mac.sh --cli-only
+```
+
 The script can find Homebrew on PATH or at the standard prefix for the Mac's architecture. Check Homebrew's [macOS requirements](https://docs.brew.sh/Installation#macos-requirements) for your machine.
 
 ## Debian
@@ -29,16 +35,39 @@ Then run the setup from the checkout.
 bash setup_debian.sh
 ```
 
-The script installs the required APT packages and uses Homebrew for uv and Starship. To install Homebrew on a fresh system, follow its prompts and allow it to set up its standard Linux prefix. It requires a [Homebrew-compatible Linux environment](https://docs.brew.sh/Homebrew-on-Linux#requirements). Open a new Bash shell when setup finishes.
+The script installs the required APT packages and uses Homebrew for uv, pnpm, and Starship. To install Homebrew on a fresh system, follow its prompts and allow it to set up its standard Linux prefix. It requires a [Homebrew-compatible Linux environment](https://docs.brew.sh/Homebrew-on-Linux#requirements). Open a new Bash shell when setup finishes.
 
 ## After setup
 
 - Use `uv python install` to install a Python version when a project needs one. The existing pipx and Pipenv tooling is also available.
-- On macOS, use [pnpm's runtime commands](https://pnpm.io/cli/runtime) or your project's pnpm configuration to select Node.js.
+- On either platform, use [pnpm's runtime commands](https://pnpm.io/cli/runtime) or your project's pnpm configuration to select Node.js.
 - The scripts copy the Git prompt helpers into `~/.jp/workspace` and add that directory to PATH. An existing Starship config, including a symlink, is preserved. A fresh setup copies the bundled config.
-- Both scripts install the MesloLGS NF fonts. Select **MesloLGS NF** in your terminal settings to display the prompt symbols.
+- Full macOS setup and Debian setup install the MesloLGS NF fonts. Select **MesloLGS NF** on the machine running your terminal app to display the prompt symbols.
 
 Rerun the same command after correcting a reported error or pulling an update to the helpers. If you used the previous installers, you can remove obsolete pyenv, Poetry, or nvm settings and the old helper symlinks from `~/.local/bin` if you no longer use them.
+
+## First project checkout
+
+1. Confirm the tools are available in the new shell.
+
+   ```bash
+   git --version
+   uv --version
+   pnpm --version
+   starship --version
+   ```
+
+2. Set your Git commit identity if you haven't already. Use the name and email you want attached to commits. [Git identity setup](https://docs.github.com/en/get-started/git-basics/set-up-git)
+
+   ```bash
+   git config --global user.name "Your Name"
+   git config --global user.email "you@example.com"
+   ```
+
+3. Authenticate to GitHub using your preferred protocol.
+   - For HTTPS, install the GitHub CLI, run `gh auth login`, and choose HTTPS and Git credential setup when prompted. [GitHub CLI authentication](https://docs.github.com/en/github-cli/github-cli/authenticating-with-github-cli#authenticating-git-over-https)
+   - For SSH, set up your SSH key and add its public key to GitHub. Verify the connection with `ssh -T git@github.com`. [GitHub SSH setup](https://docs.github.com/en/authentication/connecting-to-github-with-ssh)
+4. Copy the project's clone URL for your chosen protocol, run `git clone` with that URL, and open the checkout. Follow the project's README to install dependencies, configure any local credentials, and run its tests or start its dev server.
 
 ## Tests
 

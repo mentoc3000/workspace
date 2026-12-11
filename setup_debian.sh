@@ -14,7 +14,7 @@ sudo apt-get update
 sudo apt-get install -y build-essential ca-certificates curl file fontconfig git pipx procps unzip vim wget
 
 setup_homebrew /home/linuxbrew/.linuxbrew/bin/brew
-"$brew_path" install uv starship
+"$brew_path" install uv pnpm starship
 pipx install pipenv
 
 install_fonts "${XDG_DATA_HOME:-$HOME/.local/share}/fonts"

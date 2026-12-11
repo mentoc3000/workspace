@@ -23,7 +23,10 @@ case "$name" in
         case "$1" in
             shellenv) printf 'export PATH=%q:"$PATH"\n' "${0%/*}" ;;
             --prefix) printf '%s\n' "${0%/*}" ;;
-            install) test "${FAIL_BREW:-}" != 1 ;;
+            install)
+                test "${FAIL_BREW:-}" != 1
+                [[ ${FAIL_BREW:-} != cask || $2 != --cask ]]
+                ;;
         esac
         ;;
     curl)
@@ -64,7 +67,7 @@ class SetupTest(unittest.TestCase):
         ):
             (self.tools / name).symlink_to(shutil.which(name))
 
-    def run_setup(self, platform, **overrides):
+    def run_setup(self, platform, *args, **overrides):
         script = {"Darwin": "setup_mac.sh", "Linux": "setup_debian.sh"}[platform]
         env = {
             "HOME": str(self.home),
@@ -73,7 +76,7 @@ class SetupTest(unittest.TestCase):
             **overrides,
         }
         return subprocess.run(
-            ["/bin/bash", str(self.repo / script)], cwd=self.home, env=env,
+            ["/bin/bash", str(self.repo / script), *args], cwd=self.home, env=env,
             capture_output=True, text=True, timeout=15,
         )
 
@@ -133,6 +136,8 @@ class SetupTest(unittest.TestCase):
         self.assertNotIn("sudo apt-get upgrade -y", commands)
         self.assertTrue(any(line.startswith("brew install ") and "uv" in line.split()
                             for line in commands))
+        self.assertTrue(any(line.startswith("brew install ") and "pnpm" in line.split()
+                            for line in commands))
         for line in commands:
             self.assertNotIn("lzma-dev", line.split())
 
@@ -157,12 +162,47 @@ class SetupTest(unittest.TestCase):
         }
         self.assertTrue({"uv", "pnpm", "starship"} <= installed)
         self.assertTrue({"pyenv", "poetry", "nvm"}.isdisjoint(installed))
+        self.assertTrue(any(line.startswith("brew install --cask ") for line in commands))
+        self.assertIn("defaults write com.apple.dock scroll-to-open -bool true", commands)
+        self.assertIn("defaults write com.apple.finder AppleShowAllFiles -bool true", commands)
+
+    def test_mac_cli_only_skips_desktop_setup(self):
+        self.assert_success(self.run_setup("Darwin", "--cli-only"))
+        self.assert_helpers_installed()
+        self.assertIn("starship init zsh", (self.home / ".zshrc").read_text())
+        self.assertFalse((self.home / "Library" / "Fonts").exists())
+        commands = (self.home / "commands").read_text().splitlines()
+        formulae = {
+            package
+            for line in commands if line.startswith("brew install ")
+            for package in line.split()[2:]
+        }
+        self.assertTrue({"uv", "pnpm", "starship"} <= formulae)
+        self.assertFalse(any(line.startswith(("brew install --cask ", "defaults ", "killall "))
+                             for line in commands))
+
+    def test_mac_help_and_invalid_options_do_not_run_setup(self):
+        help_result = self.run_setup("Darwin", "--help")
+        self.assert_success(help_result)
+        self.assertIn("--cli-only", help_result.stdout)
+        for args in (("--unknown",), ("--cli-only", "extra")):
+            with self.subTest(args=args):
+                invalid_result = self.run_setup("Darwin", *args)
+                self.assertNotEqual(invalid_result.returncode, 0)
+                self.assertIn("--cli-only", invalid_result.stderr)
+        self.assertFalse((self.home / "commands").exists())
 
     def test_mac_brew_failure_stops_setup(self):
         result = self.run_setup("Darwin", FAIL_BREW="1")
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse((self.home / ".zshrc").exists())
         self.assertNotIn("defaults ", (self.home / "commands").read_text())
+
+    def test_mac_cask_failure_leaves_workspace_files_unmodified(self):
+        result = self.run_setup("Darwin", FAIL_BREW="cask")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.home / ".jp" / "workspace").exists())
+        self.assertFalse((self.home / ".config" / "starship.toml").exists())
 
 
 if __name__ == "__main__":
