@@ -1,76 +1,35 @@
 #!/bin/bash
 
-addrc () {
-    if ! [[ $(cat ~/.bashrc | grep -x "$1") ]]; then
-        echo "$1" >> ~/.bashrc
-    fi
-}
+set -e
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=lib/setup.sh
+source "$script_dir/lib/setup.sh"
 
-# get current working directory
-SCRIPT_DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
+[[ $(uname -s) == Linux ]] && command -v apt-get >/dev/null ||
+    fail 'Run this script on Debian or an APT-based Linux distribution.'
+command -v sudo >/dev/null || fail 'Install sudo and use an account that can run sudo.'
+make_staging_dir
 
-sudo apt update
-sudo apt upgrade -y
-sudo apt install -y lzma-dev liblzma-dev libbz2-dev libsqlite3-dev zlib1g-dev libffi-dev wget curl build-essential libssl-dev openssl vim curl wget libncurses-dev libreadline-dev unzip fontconfig pipx unzip
+sudo apt-get update
+sudo apt-get install -y build-essential ca-certificates curl file fontconfig git pipx procps unzip vim wget
 
-# Add aliases
-addrc ''
-addrc 'alias ls="ls --color=auto"'
-
-addrc 'alias dc="docker compose"'
-source ~/.bashrc
-
-# Add commands
-addrc ''
-addrc 'export PATH="~/.local/bin:$PATH"'
-mkdir -p ~/.local/bin
-cd ~/.local/bin
-ln -s $SCRIPT_DIR/bin/* .
-cd ~
-
-# Install pyenv
-if [ ! -d ~/.pyenv ]; then
-    curl https://pyenv.run | bash
-    addrc ''
-    addrc 'export PYENV_ROOT="$HOME/.pyenv"'
-    addrc '[[ -d $PYENV_ROOT/bin ]] && export PATH="$PYENV_ROOT/bin:$PATH"'
-    addrc 'eval "$(pyenv init --path --no-rehash)"'
-    source ~/.bashrc
-else
-    pyenv update
-fi
-
-# Install python and tooling
-pyenv install 3.12
-pyenv global 3.12
-source ~/.bashrc
+setup_homebrew /home/linuxbrew/.linuxbrew/bin/brew
+"$brew_path" install uv starship
 pipx install pipenv
-pipx install poetry
-poetry self add poetry-dotenv-plugin
-poetry config virtualenvs.in-project true
-poetry config virtualenvs.prefer-active-python true
-curl -LsSf https://astral.sh/uv/install.sh | sh
 
-# Install nerd fonts
-mkdir -p ~/.local/share/fonts
-cd ~/.local/share/fonts
-wget -O "MesloLGS NF Regular.ttf" "https://github.com/romkatv/dotfiles-public/raw/master/.local/share/fonts/NerdFonts/MesloLGS%20NF%20Regular.ttf"
-wget -O "MesloLGS NF Bold.ttf" "https://github.com/romkatv/dotfiles-public/raw/master/.local/share/fonts/NerdFonts/MesloLGS%20NF%20Bold.ttf"
-wget -O "MesloLGS NF Italic.ttf" "https://github.com/romkatv/dotfiles-public/raw/master/.local/share/fonts/NerdFonts/MesloLGS%20NF%20Italic.ttf"
-wget -O "MesloLGS NF Bold Italic.ttf" "https://github.com/romkatv/dotfiles-public/raw/master/.local/share/fonts/NerdFonts/MesloLGS%20NF%20Bold%20Italic.ttf"
-fc-cache -fv
-cd ~
+install_fonts "${XDG_DATA_HOME:-$HOME/.local/share}/fonts"
+fc-cache -f
 
-# Install starship
-curl -sS https://starship.rs/install.sh | sudo sh -s -- -y
-addrc ''
-addrc 'export VIRTUAL_ENV_DISABLE_PROMPT=1'
-addrc 'export POETRY_VIRTUALENVS_PROMPT=" "'
-addrc 'export POETRY_VIRTUALENVS_IN_PROJECT=true'
-addrc 'eval "$(starship init bash)"'
-mkdir -p ~/.config
-cd ~/.config
-rm -rf starship.toml
-ln -s $SCRIPT_DIR/starship.toml .
-cd ~
-source ~/.bashrc
+install_workspace_files "$script_dir"
+configure_shell "$HOME/.bashrc" bash
+
+# Debian's default .profile adds ~/.local/bin after sourcing .bashrc.
+login_profile="$HOME/.profile"
+for candidate in "$HOME/.bash_profile" "$HOME/.bash_login"; do
+    if [[ -f $candidate && -r $candidate ]]; then
+        login_profile=$candidate
+        break
+    fi
+done
+configure_shell_path "$login_profile" bash
+printf 'Setup complete. Open a new Bash shell to load the configuration.\n'
