@@ -87,17 +87,20 @@ append_shell_line() {
 }
 
 configure_shell_path() {
-    local rc_file=$1 shell=$2 brew_init
+    local rc_file=$1 line
+    shift
     mkdir -p "$(dirname -- "$rc_file")"
-    printf -v brew_init 'eval "$(%q shellenv %s)"' "$brew_path" "$shell"
     append_shell_line "$rc_file" 'export PATH="$HOME/.local/bin:$PATH"'
-    append_shell_line "$rc_file" "$brew_init"
+    for line; do
+        append_shell_line "$rc_file" "$line"
+    done
     append_shell_line "$rc_file" 'export PATH="$HOME/.jp/workspace:$PATH"'
 }
 
 configure_shell() {
     local rc_file=$1 shell=$2
-    configure_shell_path "$rc_file" "$shell"
+    shift 2
+    configure_shell_path "$rc_file" "$@"
     append_shell_line "$rc_file" 'alias ls="ls --color=auto"'
     append_shell_line "$rc_file" 'alias dc="docker compose"'
     append_shell_line "$rc_file" 'export VIRTUAL_ENV_DISABLE_PROMPT=1'
