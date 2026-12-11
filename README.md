@@ -35,7 +35,9 @@ Then run the setup from the checkout.
 bash setup_debian.sh
 ```
 
-The script installs the required APT packages and uses Homebrew for uv, pnpm, and Starship. To install Homebrew on a fresh system, follow its prompts and allow it to set up its standard Linux prefix. It requires a [Homebrew-compatible Linux environment](https://docs.brew.sh/Homebrew-on-Linux#requirements). Open a new Bash shell when setup finishes.
+The script uses APT for system packages, including Starship when it is available (Debian 13). Debian 12 uses the [Starship installer](https://starship.rs/guide/#installation). The [uv installer](https://docs.astral.sh/uv/getting-started/installation/#standalone-installer) puts uv and uvx in `~/.local/bin`, and the [pnpm installer](https://pnpm.io/installation#using-a-standalone-script) puts pnpm under `PNPM_HOME`, which defaults to `${XDG_DATA_HOME:-$HOME/.local/share}/pnpm`. Open a new Bash shell when setup finishes.
+
+If you ran an earlier Debian setup that installed Homebrew, rerunning removes the setup's default Linuxbrew startup line. You can remove any custom Linuxbrew initialization you added separately if you no longer use it.
 
 ## After setup
 

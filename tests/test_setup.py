@@ -18,6 +18,7 @@ case "$name" in
             -m) printf '%s\n' arm64 ;;
         esac
         ;;
+    apt-cache) test "$*" = "show --no-all-versions starship" && test "${APT_STARSHIP:-}" = 1 ;;
     sudo) test "${FAIL_APT:-}" != "$2" ;;
     brew)
         case "$1" in
@@ -30,8 +31,31 @@ case "$name" in
         esac
         ;;
     curl)
+        url=${@: -1}
         while [[ "$1" != --output && "$1" != -o ]]; do shift; done
-        printf 'font\n' > "$2"
+        case "$url" in
+            https://astral.sh/uv/install.sh)
+                cat > "$2" <<'UV'
+test "$UV_NO_MODIFY_PATH" = 1 || exit 1
+cp "$(command -v uv)" "$UV_INSTALL_DIR/uv"
+cp "$(command -v uv)" "$UV_INSTALL_DIR/uvx"
+UV
+                ;;
+            https://get.pnpm.io/install.sh)
+                cat > "$2" <<'PNPM'
+test "$PNPM_NO_MODIFY_PATH" = 1 || exit 1
+mkdir -p "$PNPM_HOME/bin"
+cp "$(command -v pnpm)" "$PNPM_HOME/bin/pnpm"
+PNPM
+                ;;
+            https://starship.rs/install.sh)
+                cat > "$2" <<'STARSHIP'
+test "$1 $2" = "--yes --bin-dir" || exit 1
+cp "$(command -v starship)" "$3/starship"
+STARSHIP
+                ;;
+            *) printf 'font\n' > "$2" ;;
+        esac
         ;;
 esac
 '''
@@ -55,8 +79,8 @@ class SetupTest(unittest.TestCase):
         self.tools = root / "stub tools"
         self.tools.mkdir()
         for name in (
-            "apt-get", "brew", "curl", "defaults", "fc-cache", "killall", "pipx",
-            "starship", "sudo", "uname", "uv", "wget", "xcode-select",
+            "apt-cache", "apt-get", "brew", "curl", "defaults", "fc-cache", "killall",
+            "pipx", "pnpm", "starship", "sudo", "uname", "uv", "wget", "xcode-select",
         ):
             target = self.tools / name
             target.write_text(STUB)
@@ -98,9 +122,10 @@ class SetupTest(unittest.TestCase):
 
     def test_debian_clean_install_and_rerun(self):
         rc = self.home / ".bashrc"
-        rc.write_text('[[ $- == *i* ]] || return\n# no trailing newline')
+        legacy_brew = 'eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv bash)"'
+        rc.write_text(f'[[ $- == *i* ]] || return\n{legacy_brew}\n# no trailing newline')
         profile = self.home / ".profile"
-        profile.write_text('. "$HOME/.bashrc"\nexport PATH="$HOME/.local/bin:$PATH"\n')
+        profile.write_text(f'. "$HOME/.bashrc"\n{legacy_brew}\nexport PATH="$HOME/.local/bin:$PATH"\n')
         self.assert_success(self.run_setup("Linux"))
         self.assert_helpers_installed()
         config = self.home / ".config" / "starship.toml"
@@ -108,21 +133,23 @@ class SetupTest(unittest.TestCase):
         self.assertFalse(config.is_symlink())
         first_rc = rc.read_text()
         self.assertIn('# no trailing newline\n', first_rc)
+        self.assertNotIn(legacy_brew, first_rc)
+        self.assertNotIn(legacy_brew, profile.read_text())
         self.assertIn('$HOME/.jp/workspace', first_rc)
         self.assertIn('starship init bash', first_rc)
-        old_uv = self.home / ".local/bin/uv"
-        old_uv.parent.mkdir(parents=True)
-        old_uv.write_text("#!/bin/sh\n")
-        old_uv.chmod(0o755)
         login = subprocess.run(
             ["/bin/bash", "--noprofile", "--norc", "-ic",
-             '. "$HOME/.profile"; command -v get_git_branch uv'],
+             '. "$HOME/.profile"; command -v get_git_branch uv uvx pnpm starship'],
             cwd=self.home, env={"HOME": str(self.home), "PATH": str(self.tools)},
             capture_output=True, text=True, timeout=15,
         )
         self.assert_success(login)
         self.assertEqual(login.stdout.splitlines(), [
-            str(self.home / ".jp/workspace/get_git_branch"), str(self.tools / "uv"),
+            str(self.home / ".jp/workspace/get_git_branch"),
+            str(self.home / ".local/bin/uv"),
+            str(self.home / ".local/bin/uvx"),
+            str(self.home / ".local/share/pnpm/bin/pnpm"),
+            str(self.home / ".local/bin/starship"),
         ])
 
         config.write_text("my custom config\n")
@@ -132,14 +159,18 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(rc.read_text(), first_rc)
         self.assertEqual(profile.read_text(), first_profile)
         commands = (self.home / "commands").read_text().splitlines()
-        self.assertEqual(sum(line.startswith("curl ") for line in commands), 4)
+        self.assertEqual(sum(line.startswith("curl ") for line in commands), 7)
         self.assertNotIn("sudo apt-get upgrade -y", commands)
-        self.assertTrue(any(line.startswith("brew install ") and "uv" in line.split()
-                            for line in commands))
-        self.assertTrue(any(line.startswith("brew install ") and "pnpm" in line.split()
-                            for line in commands))
+        self.assertFalse(any(line.startswith("brew ") for line in commands))
         for line in commands:
             self.assertNotIn("lzma-dev", line.split())
+
+    def test_debian_uses_apt_starship_if_available(self):
+        self.assert_success(self.run_setup("Linux", APT_STARSHIP="1"))
+        commands = (self.home / "commands").read_text().splitlines()
+        self.assertTrue(any(line.startswith("sudo apt-get install ") and "starship" in line.split()
+                            for line in commands))
+        self.assertFalse(any("https://starship.rs/install.sh" in line for line in commands))
 
     def test_mac_preserves_starship_symlink_and_uses_pnpm(self):
         rc = self.home / ".zshrc"

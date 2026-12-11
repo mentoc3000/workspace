@@ -53,7 +53,8 @@ if "$install_desktop"; then
 fi
 
 rc_file="${ZDOTDIR:-$HOME}/.zshrc"
-configure_shell "$rc_file" zsh
+printf -v brew_init 'eval "$(%q shellenv zsh)"' "$brew_path"
+configure_shell "$rc_file" zsh "$brew_init"
 append_shell_line "$rc_file" 'alias la="ls -lah --color=auto"'
 append_shell_line "$rc_file" 'source "$(brew --prefix)/share/zsh-autosuggestions/zsh-autosuggestions.zsh"'
 append_shell_line "$rc_file" 'source "$(brew --prefix)/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh"'
